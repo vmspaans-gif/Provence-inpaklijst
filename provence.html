@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inpaklijst voor de Vakantie ✈️</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <div id="app" class="max-w-4xl mx-auto px-4 py-6 sm:py-10">
+        
+        <!-- VERBINDINGSWAARSCHUWING (Alleen zichtbaar als offline/lokaal) -->
+        <div id="offline-banner" class="hidden mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-900 shadow-sm">
+            <div class="flex items-start gap-3">
+                <span class="text-2xl">⚠️</span>
+                <div>
+                    <h4 class="font-semibold text-amber-950">Je werkt momenteel in de Lokale Modus</h4>
+                    <p class="text-sm mt-1 text-amber-900/90">
+                        Deze link is rechtstreeks geopend zonder eigen database. 
+                        Jullie kunnen de lijst gebruiken, maar wijzigingen worden nu <strong>niet</strong> live met Pien gesynchroniseerd.
+                    </p>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button onclick="showShareGuide()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                            Hoe los ik dit op?
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- HEADER -->
+        <header class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="p-3 bg-emerald-50 rounded-xl text-emerald-600">
+                        <i data-lucide="plane-takeoff" class="w-8 h-8"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                                <span class="w-2 h-2 rounded-full bg-slate-400"></span> Laden...
+                            </span>
+                        </div>
+                        <h1 id="trip-title-display" class="text-2xl font-bold text-slate-900 mt-1">Samen Inpakken!</h1>
+                        <p id="trip-date-display" class="text-sm text-slate-500">Geen datum ingesteld</p>
+                    </div>
+                </div>
+
+                <!-- Live User Toggle & Share Button -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="bg-slate-100 p-1 rounded-xl flex items-center">
+                        <button id="btn-user-me" onclick="switchActiveUser('me')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white text-emerald-600 shadow-sm">
+                            Ik (Jij)
+                        </button>
+                        <button id="btn-user-pien" onclick="switchActiveUser('pien')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600">
+                            Pien
+                        </button>
+                    </div>
+                    
+                    <button onclick="openEditTripModal()" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition" title="Reisgegevens aanpassen">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                    </button>
+
+                    <button onclick="copyShareLink()" class="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-xl transition shadow-sm">
+                        <i data-lucide="share-2" class="w-4 h-4"></i>
+                        <span>Kopieer Deellink</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress section -->
+            <div class="mt-6 pt-6 border-t border-slate-100">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-semibold text-slate-700">Inpak voortgang</span>
+                    <span id="progress-percent" class="text-sm font-bold text-emerald-600">0%</span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                    <div id="progress-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between items-center mt-3 text-xs text-slate-500">
+                    <span id="progress-stats">0 van de 0 items ingepakt</span>
+                    <div class="flex gap-3">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Mijn spullen</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span> Pien</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Samen</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN LAYOUT -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <!-- LEFT PANEL: ADD & TEMPLATE -->
+            <div class="md:col-span-1 space-y-6">
+                <!-- Add Item Card -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2 text-base">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-600"></i>
+                        Item Toevoegen
+                    </h3>
+                    <form id="add-item-form" onsubmit="handleAddItem(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Naam Item</label>
+                            <input id="new-item-title" type="text" placeholder="Bijv. Zonnebrandcrème, Uno..." required 
+                                   class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition text-sm">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Categorie</label>
+                            <select id="new-item-category" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition text-sm">
+                                <option value="🧳 Documenten & Geld">🧳 Documenten & Geld</option>
+                                <option value="👕 Kleding & Schoenen">👕 Kleding & Schoenen</option>
+                                <option value="🧼 Verzorging & Toiletartikelen">🧼 Verzorging & Toiletartikelen</option>
+                                <option value="🔌 Elektronica">🔌 Elektronica</option>
+                                <option value="🍏 Etenswaren & Snacks">🍏 Etenswaren & Snacks</option>
+                                <option value="🎲 Spellen & Vermaak">🎲 Spellen & Vermaak</option>
+                                <option value="💊 Gezondheid & EHBO">💊 Gezondheid & EHBO</option>
+                                <option value="⛺ Kampeerspullen">⛺ Kampeerspullen</option>
+                                <option value="✨ Overig">✨ Overig</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Wie neemt dit mee?</label>
+                            <div class="grid grid-cols-3 gap-1 bg-slate-50 p-1 rounded-xl">
+                                <label class="cursor-pointer text-center">
+                                    <input type="radio" name="assignee" value="me" checked class="sr-only peer">
+                                    <span class="block text-xs font-semibold py-2 rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-sm transition">
+                                        Ik
+                                    </span>
+                                </label>
+                                <label class="cursor-pointer text-center">
+                                    <input type="radio" name="assignee" value="pien" class="sr-only peer">
+                                    <span class="block text-xs font-semibold py-2 rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-sm transition">
+                                        Pien
+                                    </span>
+                                </label>
+                                <label class="cursor-pointer text-center">
+                                    <input type="radio" name="assignee" value="shared" class="sr-only peer">
+                                    <span class="block text-xs font-semibold py-2 rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-sm transition">
+                                        Samen
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <label class="flex items-center gap-2 cursor-pointer py-1">
+                                <input id="new-item-important" type="checkbox" class="w-4 h-4 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500">
+                                <span class="text-xs font-semibold text-slate-600">Belangrijk item ⭐</span>
+                            </label>
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm transition shadow-sm flex items-center justify-center gap-2">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Item Toevoegen
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Template Loader -->
+                <div class="bg-gradient-to-br from-emerald-900 to-slate-900 text-white rounded-2xl p-5 shadow-sm">
+                    <h3 class="font-bold mb-2 flex items-center gap-2 text-base text-emerald-300">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                        Snelstart Templates
+                    </h3>
+                    <p class="text-xs text-emerald-100/80 mb-4">Bespaar tijd en laad direct een basislijst in die jullie samen kunnen verdelen.</p>
+                    
+                    <div class="space-y-2">
+                        <button onclick="loadTemplate('sun')" class="w-full flex items-center justify-between p-3 bg-white/10 hover:bg-white/20 rounded-xl transition text-left">
+                            <span class="text-sm font-semibold">☀️ Zonvakantie</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-emerald-300"></i>
+                        </button>
+                        <button onclick="loadTemplate('city')" class="w-full flex items-center justify-between p-3 bg-white/10 hover:bg-white/20 rounded-xl transition text-left">
+                            <span class="text-sm font-semibold">🗽 Stedentrip</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-emerald-300"></i>
+                        </button>
+                        <button onclick="loadTemplate('camp')" class="w-full flex items-center justify-between p-3 bg-white/10 hover:bg-white/20 rounded-xl transition text-left">
+                            <span class="text-sm font-semibold">⛺ Kamperen</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-emerald-300"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: LIST -->
+            <div class="md:col-span-2 space-y-6">
+                <!-- Search & Filters -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="absolute left-3 top-2.5 text-slate-400 w-4 h-4"></i>
+                        <input id="search-input" oninput="renderItems()" type="text" placeholder="Zoek spullen..." 
+                               class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition">
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="filter-assignee" onchange="renderItems()" class="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition">
+                            <option value="all">Iedereen</option>
+                            <option value="me">Mijn spullen</option>
+                            <option value="pien">Pien's spullen</option>
+                            <option value="shared">Samen</option>
+                        </select>
+                        <button onclick="clearCompleted()" class="px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition flex items-center gap-1.5" title="Ingepakte items opschonen">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Opschonen
+                        </button>
+                    </div>
+                </div>
+
+                <!-- LIST ACCORDION / GROUPS -->
+                <div id="categories-container" class="space-y-4">
+                    <!-- Categories will be dynamically injected here -->
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- MODAL: EDIT TRIP DETAILS -->
+    <div id="trip-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <i data-lucide="settings" class="w-5 h-5 text-emerald-600"></i>
+                Vakantie Gegevens
+            </h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Naam van de Reis</label>
+                    <input id="modal-trip-title" type="text" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Vertrekdatum</label>
+                    <input id="modal-trip-date" type="date" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition text-sm">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="closeEditTripModal()" class="px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100 rounded-xl transition">
+                    Annuleren
+                </button>
+                <button onclick="saveTripDetails()" class="px-4 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-sm">
+                    Opslaan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: SHARE GUIDE -->
+    <div id="share-guide-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 animate-in fade-in zoom-in-95 duration-250">
+            <div class="text-center">
+                <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="cloud-lightning" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 mb-2">Samenwerken op Netlify?</h3>
+                <p class="text-sm text-slate-600 mb-4 leading-relaxed">
+                    Op dit moment draait de app lokaal op je telefoon. Om live samen te werken met Pien op je eigen website, moet je eenmalig jullie eigen gratis database koppelen.
+                </p>
+                <div class="bg-slate-50 p-4 rounded-xl text-left space-y-3 text-xs text-slate-700 border border-slate-100 mb-4">
+                    <div class="flex gap-2">
+                        <span class="font-bold text-emerald-600">1.</span>
+                        <span>Volg de stappen in de <strong>Publicatie Handleiding</strong> om een gratis Firestore database op te zetten.</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="font-bold text-emerald-600">2.</span>
+                        <span>Plak jullie eigen Firebase-sleutels onderaan in het bestand <code>index.html</code>.</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="font-bold text-emerald-600">3.</span>
+                        <span>Upload het bestand opnieuw naar Netlify. Daarna synchroniseren jullie spullen direct in realtime!</span>
+                    </div>
+                </div>
+                <button onclick="closeShareGuide()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm transition">
+                    Ik snap het!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CLIPBOARD TOAST -->
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg transition-all duration-300 transform translate-y-20 opacity-0 z-50 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-message">Koppeling gekopieerd! Stuur deze naar Pien.</span>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js';
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
+
+        // =========================================================================
+        // --- JULLIE EIGEN KOPPELING (VOOR NETLIFY) -------------------------------
+        // =========================================================================
+        const JULLIE_EIGEN_CONFIG = {
+            apiKey: "AIzaSyDbLBEcGmva3j_nRfHBitzuW_-k9xQwq4g",
+            authDomain: "provence--26.firebaseapp.com",
+            projectId: "provence--26",
+            storageBucket: "provence--26.firebasestorage.app",
+            messagingSenderId: "128951830286",
+            appId: "1:128951830286:web:1feb1aa78b98bfa8fa795f"
+        };
+        // =========================================================================
+
+        // --- STATE MANAGEMENT ---
+        let items = [];
+        let tripMeta = { title: "Vakantie met Pien ☀️", date: "" };
+        let activeUser = 'me'; // 'me' (jij) of 'pien'
+        let isCloudConnected = false;
+
+        // Firebase-instellingen
+        let db = null;
+        let auth = null;
+        let appId = 'default-app-id';
+
+        // --- INITIALISATIE EN BEVEILIGINGSCHECK ---
+        async function setupApp() {
+            try {
+                let firebaseConfig = null;
+
+                // 1. Check of er een handmatige config is ingevoerd door de gebruiker (voor Netlify)
+                if (JULLIE_EIGEN_CONFIG && typeof JULLIE_EIGEN_CONFIG === 'object') {
+                    firebaseConfig = JULLIE_EIGEN_CONFIG;
+                    appId = JULLIE_EIGEN_CONFIG.projectId || 'user-app-id';
+                } 
+                // 2. Check of we in de sandbox test-omgeving draaien (die injecteert automatisch __firebase_config)
+                else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                    appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                }
+
+                // Als we een config hebben, start de cloudverbinding op
+                if (firebaseConfig) {
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // Authenticeren
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token && !JULLIE_EIGEN_CONFIG) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            isCloudConnected = true;
+                            updateConnectionBadge(true);
+                            setupRealtimeSync();
+                        } else {
+                            fallBackToLocal();
+                        }
+                    });
+                } else {
+                    // Geen database-configuratie gevonden: start direct de lokale offline modus
+                    fallBackToLocal();
+                }
+            } catch (error) {
+                console.error("Firebase startfout. Schakelt over naar lokale modus:", error);
+                fallBackToLocal();
+            }
+        }
+
+        function fallBackToLocal() {
+            isCloudConnected = false;
+            updateConnectionBadge(false);
+            document.getElementById('offline-banner').classList.remove('hidden');
+            
+            // Laad lokale data uit de browser
+            const localItems = localStorage.getItem('vacation_items_v2');
+            const localMeta = localStorage.getItem('vacation_meta_v2');
+
+            if (localItems) items = JSON.parse(localItems);
+            if (localMeta) tripMeta = JSON.parse(localMeta);
+
+            renderItems();
+            renderTripMeta();
+        }
+
+        // --- REALTIME SYNC ---
+        function setupRealtimeSync() {
+            if (!isCloudConnected || !db) return;
+
+            // 1. Synchroniseer Items
+            const itemsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+            onSnapshot(itemsColRef, (snapshot) => {
+                const fetchedItems = [];
+                snapshot.forEach((doc) => {
+                    fetchedItems.push({ id: doc.id, ...doc.data() });
+                });
+                items = fetchedItems;
+                renderItems();
+            }, (error) => {
+                console.error("Fout bij ophalen items uit cloud:", error);
+                fallBackToLocal();
+            });
+
+            // 2. Synchroniseer Reisgegevens (Metadata)
+            const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'metadata', 'trip_meta');
+            onSnapshot(metaDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    tripMeta = docSnap.data();
+                    renderTripMeta();
+                } else {
+                    saveTripMetaToCloud(tripMeta);
+                }
+            }, (error) => {
+                console.error("Fout bij ophalen metadata uit cloud:", error);
+            });
+        }
+
+        // --- DATABASE BEWERKINGEN ---
+        async function saveItem(item) {
+            if (isCloudConnected && db) {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', item.id);
+                    await setDoc(docRef, item);
+                } catch (e) {
+                    console.error("Fout bij opslaan item:", e);
+                }
+            } else {
+                // Lokale fallback
+                const idx = items.findIndex(i => i.id === item.id);
+                if (idx > -1) items[idx] = item;
+                else items.push(item);
+                saveLocalState();
+            }
+        }
+
+        async function deleteItemFromDb(id) {
+            if (isCloudConnected && db) {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', id);
+                    await deleteDoc(docRef);
+                } catch (e) {
+                    console.error("Fout bij verwijderen item:", e);
+                }
+            } else {
+                items = items.filter(i => i.id !== id);
+                saveLocalState();
+            }
+        }
+
+        async function saveTripMetaToCloud(newMeta) {
+            if (isCloudConnected && db) {
+                try {
+                    const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'metadata', 'trip_meta');
+                    await setDoc(metaDocRef, newMeta);
+                } catch (e) {
+                    console.error("Fout bij opslaan metadata:", e);
+                }
+            } else {
+                tripMeta = newMeta;
+                saveLocalState();
+            }
+        }
+
+        function saveLocalState() {
+            localStorage.setItem('vacation_items_v2', JSON.stringify(items));
+            localStorage.setItem('vacation_meta_v2', JSON.stringify(tripMeta));
+            renderItems();
+            renderTripMeta();
+        }
+
+        // --- UI & INTERACTIE CODE ---
+        window.switchActiveUser = function(user) {
+            activeUser = user;
+            const btnMe = document.getElementById('btn-user-me');
+            const btnPien = document.getElementById('btn-user-pien');
+
+            if (user === 'me') {
+                btnMe.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white text-emerald-600 shadow-sm";
+                btnPien.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900";
+            } else {
+                btnPien.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white text-emerald-600 shadow-sm";
+                btnMe.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900";
+            }
+            renderItems();
+        }
+
+        function updateConnectionBadge(online) {
+            const badge = document.getElementById('connection-badge');
+            if (online) {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/50";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Live Verbonden met Pien`;
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/50";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> Lokale Modus`;
+            }
+        }
+
+        window.handleAddItem = function(e) {
+            e.preventDefault();
+            const titleInput = document.getElementById('new-item-title');
+            const categoryInput = document.getElementById('new-item-category');
+            const importantInput = document.getElementById('new-item-important');
+            const assigneeInput = document.querySelector('input[name="assignee"]:checked');
+
+            const newItem = {
+                id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                title: titleInput.value.trim(),
+                category: categoryInput.value,
+                assignee: assigneeInput.value,
+                packed: false,
+                important: importantInput.checked,
+                createdBy: activeUser
+            };
+
+            saveItem(newItem);
+
+            // Reset form
+            titleInput.value = '';
+            importantInput.checked = false;
+            showToast("Item toegevoegd! 🎒");
+        }
+
+        window.toggleItemPacked = function(id) {
+            const item = items.find(i => i.id === id);
+            if (item) {
+                item.packed = !item.packed;
+                saveItem(item);
+            }
+        }
+
+        window.deleteItem = function(id) {
+            deleteItemFromDb(id);
+            showToast("Item verwijderd 🗑️");
+        }
+
+        window.clearCompleted = function() {
+            const completed = items.filter(i => i.packed);
+            if (completed.length === 0) {
+                showToast("Er zijn geen ingepakte items om te wissen.");
+                return;
+            }
+            if (confirm(`Weet je zeker dat je alle ${completed.length} ingepakte items wilt wissen?`)) {
+                completed.forEach(item => {
+                    deleteItemFromDb(item.id);
+                });
+                showToast("Lijst opgeschoond! 🧹");
+            }
+        }
+
+        // --- RENDERING VAN DE LIJSTEN ---
+        window.renderItems = function() {
+            const container = document.getElementById('categories-container');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase();
+            const assigneeFilter = document.getElementById('filter-assignee').value;
+
+            const filteredItems = items.filter(item => {
+                const matchesSearch = item.title.toLowerCase().includes(searchQuery);
+                let matchesAssignee = true;
+                if (assigneeFilter === 'me') matchesAssignee = (item.assignee === 'me');
+                else if (assigneeFilter === 'pien') matchesAssignee = (item.assignee === 'pien');
+                else if (assigneeFilter === 'shared') matchesAssignee = (item.assignee === 'shared');
+                return matchesSearch && matchesAssignee;
+            });
+
+            updateProgress();
+
+            if (filteredItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-100 shadow-sm">
+                        <div class="text-4xl mb-2">🌴</div>
+                        <h4 class="font-bold text-slate-700">Geen spullen gevonden</h4>
+                        <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Voeg hierboven jullie eerste items toe of laad hieronder een kant-en-klaar reissjabloon in!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const categories = {};
+            filteredItems.forEach(item => {
+                if (!categories[item.category]) {
+                    categories[item.category] = [];
+                }
+                categories[item.category].push(item);
+            });
+
+            let html = '';
+            for (const [catName, catItems] of Object.entries(categories)) {
+                catItems.sort((a, b) => {
+                    if (a.packed !== b.packed) return a.packed ? 1 : -1;
+                    if (a.important !== b.important) return b.important ? 1 : -a.important;
+                    return a.title.localeCompare(b.title);
+                });
+
+                const packedCount = catItems.filter(i => i.packed).length;
+                const totalCount = catItems.length;
+                const isAllPacked = packedCount === totalCount;
+
+                html += `
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden transition-all">
+                        <div class="px-5 py-3.5 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between">
+                            <span class="font-bold text-sm text-slate-700 flex items-center gap-2">
+                                ${catName}
+                            </span>
+                            <span class="text-xs font-semibold px-2 py-1 rounded-lg ${isAllPacked ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
+                                ${packedCount} / ${totalCount}
+                            </span>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                `;
+
+                catItems.forEach(item => {
+                    let assigneeBadge = '';
+                    if (item.assignee === 'me') {
+                        assigneeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-100">Jij</span>`;
+                    } else if (item.assignee === 'pien') {
+                        assigneeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-600 border border-purple-100">Pien</span>`;
+                    } else {
+                        assigneeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-600 border border-amber-100">Samen</span>`;
+                    }
+
+                    html += `
+                        <div class="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/40 transition group">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <button onclick="toggleItemPacked('${item.id}')" class="w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${item.packed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-200 hover:border-emerald-500 bg-white'}">
+                                    ${item.packed ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
+                                </button>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-medium ${item.packed ? 'line-through text-slate-400' : 'text-slate-700'} flex items-center gap-1.5">
+                                        ${item.title}
+                                        ${item.important ? '<span class="text-amber-500" title="Belangrijk">⭐</span>' : ''}
+                                    </p>
+                                    <div class="flex items-center gap-1.5 mt-1.5">
+                                        ${assigneeBadge}
+                                    </div>
+                                </div>
+                            </div>
+                            <button onclick="deleteItem('${item.id}')" class="text-slate-300 hover:text-rose-500 p-1.5 rounded-lg hover:bg-slate-100 transition opacity-0 group-hover:opacity-100 focus:opacity-100">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    `;
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        function updateProgress() {
+            const total = items.length;
+            const packed = items.filter(i => i.packed).length;
+            const pct = total > 0 ? Math.round((packed / total) * 100) : 0;
+
+            document.getElementById('progress-percent').innerText = `${pct}%`;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+            document.getElementById('progress-stats').innerText = `${packed} van de ${total} items ingepakt`;
+        }
+
+        function renderTripMeta() {
+            document.getElementById('trip-title-display').innerText = tripMeta.title || "Vakantie met Pien ☀️";
+            if (tripMeta.date) {
+                const d = new Date(tripMeta.date);
+                const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+                document.getElementById('trip-date-display').innerText = `Vertrek: ${d.toLocaleDateString('nl-NL', options)}`;
+            } else {
+                document.getElementById('trip-date-display').innerText = "Geen vertrekdatum ingesteld";
+            }
+        }
+
+        // --- INSTANTIE BIJWERKEN ---
+        window.openEditTripModal = function() {
+            document.getElementById('modal-trip-title').value = tripMeta.title || "";
+            document.getElementById('modal-trip-date').value = tripMeta.date || "";
+            document.getElementById('trip-modal').classList.remove('hidden');
+        }
+
+        window.closeEditTripModal = function() {
+            document.getElementById('trip-modal').classList.add('hidden');
+        }
+
+        // Opslaan van de trip metadata in de cloud
+        window.saveTripDetails = function() {
+            const newTitle = document.getElementById('modal-trip-title').value.trim() || "Vakantie met Pien ☀️";
+            const newDate = document.getElementById('modal-trip-date').value;
+
+            const updatedMeta = { title: newTitle, date: newDate };
+            saveTripMetaToCloud(updatedMeta);
+            closeEditTripModal();
+            showToast("Vakantiegegevens bijgewerkt! 📅");
+        }
+
+        // --- HANDLEIDING MODAL ---
+        window.showShareGuide = function() {
+            document.getElementById('share-guide-modal').classList.remove('hidden');
+        }
+        window.closeShareGuide = function() {
+            document.getElementById('share-guide-modal').classList.add('hidden');
+        }
+
+        // --- SNELSTART SJABLONEN ---
+        window.loadTemplate = function(type) {
+            const templates = {
+                sun: [
+                    { title: "Zonnebril & Zonnebrandcrème", category: "🧼 Verzorging & Toiletartikelen", assignee: "shared", important: true },
+                    { title: "Paspoort / ID-kaart", category: "🧳 Documenten & Geld", assignee: "me", important: true },
+                    { title: "Vliegtickets of Boekingsbevestiging", category: "🧳 Documenten & Geld", assignee: "pien", important: true },
+                    { title: "Kortingskaarten / Bankpas op wereldstand", category: "🧳 Documenten & Geld", assignee: "me" },
+                    { title: "Bikini / Badkleding", category: "👕 Kleding & Schoenen", assignee: "shared" },
+                    { title: "Luchtige zomerjurkjes & Shirts", category: "👕 Kleding & Schoenen", assignee: "pien" },
+                    { title: "Slippers & Wandelsneakers", category: "👕 Kleding & Schoenen", assignee: "me" },
+                    { title: "Opladers & Powerbank", category: "🔌 Elektronica", assignee: "shared", important: true },
+                    { title: "Reis-Uno of Qwixx", category: "🎲 Spellen & Vermaak", assignee: "me" },
+                    { title: "Gezonde snacks voor onderweg", category: "🍏 Etenswaren & Snacks", assignee: "pien" },
+                    { title: "Paracetamol & Diarreeremmers", category: "💊 Gezondheid & EHBO", assignee: "shared" }
+                ],
+                city: [
+                    { title: "Comfortabele loopschoenen", category: "👕 Kleding & Schoenen", assignee: "me", important: true },
+                    { title: "Reisgids / Stadswandelingen", category: "🧳 Documenten & Geld", assignee: "pien" },
+                    { title: "Compacte paraplu", category: "✨ Overig", assignee: "shared" },
+                    { title: "Powerbank voor onderweg foto's", category: "🔌 Elektronica", assignee: "me", important: true },
+                    { title: "Oortjes / Koptelefoon", category: "🔌 Elektronica", assignee: "pien" },
+                    { title: "Blarenpleisters", category: "💊 Gezondheid & EHBO", assignee: "shared", important: true },
+                    { title: "Handgel & Desinfectie", category: "🧼 Verzorging & Toiletartikelen", assignee: "me" },
+                    { title: "Pak kaarten voor in de avond", category: "🎲 Spellen & Vermaak", assignee: "pien" },
+                    { title: "Flesjes water & Mueslirepen", category: "🍏 Etenswaren & Snacks", assignee: "shared" }
+                ],
+                camp: [
+                    { title: "Slaapzak & Luchtbed", category: "⛺ Kampeerspullen", assignee: "me", important: true },
+                    { title: "Zaklamp / Koplamp", category: "⛺ Kampeerspullen", assignee: "pien" },
+                    { title: "Hamer & Reserve haringen", category: "⛺ Kampeerspullen", assignee: "shared" },
+                    { title: "Gasbrander & Pannenset", category: "⛺ Kampeerspullen", assignee: "me", important: true },
+                    { title: "Marshmallows & Koekjes", category: "🍏 Etenswaren & Snacks", assignee: "shared" },
+                    { title: "Koffiepoeder & Thee", category: "🍏 Etenswaren & Snacks", assignee: "pien" },
+                    { title: "Yahtzee & Regenwormen", category: "🎲 Spellen & Vermaak", assignee: "shared" },
+                    { title: "Biologisch afbreekbare zeep", category: "🧼 Verzorging & Toiletartikelen", assignee: "me" },
+                    { title: "Muggenspray (DEET)", category: "💊 Gezondheid & EHBO", assignee: "shared", important: true }
+                ]
+            };
+
+            const selected = templates[type];
+            if (!selected) return;
+
+            if (confirm("Wil je dit sjabloon toevoegen aan je huidige lijst? Reeds handmatig toegevoegde items blijven bewaard.")) {
+                selected.forEach(t => {
+                    const newItem = {
+                        id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                        title: t.title,
+                        category: t.category,
+                        assignee: t.assignee,
+                        packed: false,
+                        important: !!t.important,
+                        createdBy: 'template'
+                    };
+                    saveItem(newItem);
+                });
+                showToast("Basislijst succesvol ingeladen! 🚀");
+            }
+        }
+
+        // --- TOAST NOTIFICATIONS ---
+        window.showToast = function(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').innerText = msg;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // --- KOPIEER DEELLINK ---
+        window.copyShareLink = function() {
+            const url = window.location.href;
+            
+            const tempInput = document.createElement("input");
+            tempInput.value = url;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand("copy");
+            document.body.removeChild(tempInput);
+
+            showToast("Link gekopieerd! App of mail deze naar Pien. 📱");
+            
+            if (!isCloudConnected) {
+                setTimeout(() => {
+                    showShareGuide();
+                }, 800);
+            }
+        }
+
+        // Start de app op
+        setupApp();
+
+        // Initialiseer iconen voor de eerste keer
+        lucide.createIcons();
+    </script>
+</body>
+</html>
