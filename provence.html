@@ -264,6 +264,22 @@
         </div>
     </div>
 
+    <!-- CUSTOM CONFIRMATION MODAL (Failsafe alternative for native popups) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900 mb-2">Weet je het zeker?</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 mb-6"></p>
+            <div class="flex justify-end gap-2">
+                <button id="confirm-cancel-btn" class="px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100 rounded-xl transition">
+                    Annuleren
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-sm">
+                    Bevestigen
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL: SHARE GUIDE -->
     <div id="share-guide-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
@@ -305,8 +321,8 @@
     <!-- Firebase SDKs -->
     <script type="module">
         import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js';
-        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
+        import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js';
+        import { getFirestore, doc, setDoc, onSnapshot, deleteDoc, collection } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
         // =========================================================================
         // --- JULLIE EIGEN KOPPELING (VOOR NETLIFY / GITHUB PAGES) ----------------
@@ -331,9 +347,18 @@
         let db = null;
         let auth = null;
         let appId = 'default-app-id';
+        let connectionTimer = null;
 
         // --- INITIALISATIE EN DATABASE-VERBINDING ---
         async function setupApp() {
+            // Failsafe: start een 4-seconden timer. Duurt het te lang? Schakel de UI dan direct over naar Lokale Modus.
+            connectionTimer = setTimeout(() => {
+                if (!isCloudConnected) {
+                    console.warn("De database verbinding duurt erg lang. Optimistische Lokale Modus is geactiveerd!");
+                    updateConnectionBadge(false);
+                }
+            }, 4000);
+
             try {
                 let firebaseConfig = null;
 
@@ -353,9 +378,9 @@
                     auth = getAuth(app);
                     db = getFirestore(app);
 
-                    // Authenticeren op de achtergrond (we blokkeren niet meer op het succes hiervan om Safari-beveiligingen te omzeilen!)
+                    // Anonieme inlog
                     signInAnonymously(auth).catch(err => {
-                        console.warn("Anoniem inloggen mislukt (mogelijk door strenge browserbeveiliging), we proberen toch direct te verbinden met de database:", err);
+                        console.warn("Anoniem inloggen mislukt, we proberen toch direct te verbinden met de database:", err);
                     });
 
                     // Start direct de database-sync
@@ -370,22 +395,18 @@
         }
 
         function fallBackToLocal(errorMsg = "") {
+            clearTimeout(connectionTimer);
             isCloudConnected = false;
             updateConnectionBadge(false);
-            document.getElementById('offline-banner').classList.remove('hidden');
             
             if (errorMsg) {
-                const debugEl = document.getElementById('offline-debug-msg');
-                if (debugEl) {
-                    debugEl.innerText = `Foutdetails: ${errorMsg}`;
-                    debugEl.classList.remove('hidden');
-                }
+                console.log("Offline modus geactiveerd:", errorMsg);
             }
             renderItems();
             renderTripMeta();
         }
 
-        // --- REALTIME SYNC (MET VOLAUTOMATISCHE BACK-UP EN DUBBELE OPSLAG) ---
+        // --- REALTIME SYNC (MET LOKALE BACK-UP EN TIMEOUT BESCHERMING) ---
         function setupRealtimeSync() {
             if (!db) return;
 
@@ -399,6 +420,7 @@
                 
                 items = fetchedItems;
                 isCloudConnected = true;
+                clearTimeout(connectionTimer);
                 updateConnectionBadge(true);
                 document.getElementById('offline-banner').classList.add('hidden');
                 
@@ -407,7 +429,6 @@
                 renderItems();
             }, (error) => {
                 console.error("Fout bij ophalen items uit cloud:", error);
-                // Val alleen terug naar puur offline als de verbinding nog nooit tot stand is gekomen
                 if (!isCloudConnected) {
                     fallBackToLocal(error.message || error);
                 }
@@ -428,9 +449,9 @@
             });
         }
 
-        // --- COMPACTE EN VEILIGE SCHRIJFACTIES ---
+        // --- COMPACTE SCHRIJFACTIES ---
         async function saveItem(item) {
-            // OPTIMISTIC UPDATE: Direct lokaal tonen en opslaan zodat de gebruiker 0ms vertraging voelt
+            // OPTIMISTIC UPDATE: Direct lokaal tonen zodat de app direct reageert
             const idx = items.findIndex(i => i.id === item.id);
             if (idx > -1) items[idx] = item;
             else items.push(item);
@@ -438,20 +459,17 @@
             localStorage.setItem('vacation_items_v2', JSON.stringify(items));
             renderItems();
 
-            // Daarna direct wegschrijven naar de cloud
             if (isCloudConnected && db) {
                 try {
                     const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', item.id);
                     await setDoc(docRef, item);
                 } catch (e) {
                     console.error("Fout bij opslaan item in de cloud, lokaal bewaard:", e);
-                    showToast("Oeps, cloud-opslag mislukt. Wel lokaal bewaard! ⚠️");
                 }
             }
         }
 
         async function deleteItemFromDb(id) {
-            // Direct lokaal verwijderen
             items = items.filter(i => i.id !== id);
             localStorage.setItem('vacation_items_v2', JSON.stringify(items));
             renderItems();
@@ -479,6 +497,33 @@
                     console.error("Fout bij opslaan metadata in de cloud:", e);
                 }
             }
+        }
+
+        // --- CUSTOM CONFIRMATION VENSTER (Geen native confirm()) ---
+        window.customConfirm = function(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').innerText = title;
+            document.getElementById('confirm-message').innerText = message;
+            
+            modal.classList.remove('hidden');
+            
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+            
+            // Verwijder oude event listeners door klonen
+            const newOkBtn = okBtn.cloneNode(true);
+            const newCancelBtn = cancelBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+            cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+            
+            newOkBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                onConfirm();
+            });
+            
+            newCancelBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+            });
         }
 
         // --- UI & INTERACTIE CODE ---
@@ -527,7 +572,6 @@
 
             saveItem(newItem);
 
-            // Reset form
             titleInput.value = '';
             importantInput.checked = false;
             showToast("Item toegevoegd! 🎒");
@@ -552,12 +596,16 @@
                 showToast("Er zijn geen ingepakte items om te wissen.");
                 return;
             }
-            if (confirm(`Weet je zeker dat je alle ${completed.length} ingepakte items wilt wissen?`)) {
-                completed.forEach(item => {
-                    deleteItemFromDb(item.id);
-                });
-                showToast("Lijst opgeschoond! 🧹");
-            }
+            customConfirm(
+                "Lijst opschonen?",
+                `Weet je zeker dat je alle ${completed.length} ingepakte items wilt wissen?`,
+                () => {
+                    completed.forEach(item => {
+                        deleteItemFromDb(item.id);
+                    });
+                    showToast("Lijst opgeschoond! 🧹");
+                }
+            );
         }
 
         // --- RENDERING VAN DE LIJSTEN ---
@@ -582,7 +630,7 @@
                     <div class="bg-white rounded-2xl p-8 text-center border border-slate-100 shadow-sm">
                         <div class="text-4xl mb-2">🌴</div>
                         <h4 class="font-bold text-slate-700">Geen spullen gevonden</h4>
-                        <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Voeg hierboven jullie eerste items toe of laad hieronder een kant-en-klaar reissjabloon in!</p>
+                        <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Voeg hierboven jullie eerste items toe of laad hieronder een handig reissjabloon in!</p>
                     </div>
                 `;
                 return;
@@ -757,21 +805,25 @@
             const selected = templates[type];
             if (!selected) return;
 
-            if (confirm("Wil je dit sjabloon toevoegen aan je huidige lijst? Reeds handmatig toegevoegde items blijven bewaard.")) {
-                selected.forEach(t => {
-                    const newItem = {
-                        id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
-                        title: t.title,
-                        category: t.category,
-                        assignee: t.assignee,
-                        packed: false,
-                        important: !!t.important,
-                        createdBy: 'template'
-                    };
-                    saveItem(newItem);
-                });
-                showToast("Basislijst succesvol ingeladen! 🚀");
-            }
+            customConfirm(
+                "Sjabloon inladen?",
+                "Wil je dit sjabloon toevoegen aan je huidige lijst? Reeds handmatig toegevoegde items blijven gewoon bewaard.",
+                () => {
+                    selected.forEach(t => {
+                        const newItem = {
+                            id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                            title: t.title,
+                            category: t.category,
+                            assignee: t.assignee,
+                            packed: false,
+                            important: !!t.important,
+                            createdBy: 'template'
+                        };
+                        saveItem(newItem);
+                    });
+                    showToast("Basislijst succesvol ingeladen! 🚀");
+                }
+            );
         }
 
         // --- TOAST NOTIFICATIONS ---
@@ -790,7 +842,7 @@
 
         // --- KOPIEER DEELLINK ---
         window.copyShareLink = function() {
-            const url = window.location.href;
+            const url = window.location.origin + window.location.pathname;
             
             const tempInput = document.createElement("input");
             tempInput.value = url;
@@ -808,10 +860,22 @@
             }
         }
 
-        // --- DIRECT CACHE INLADEN (VOORKOMT LEGE LIJST EN FAILS) ---
-        // We doen dit nu helemaal onderaan zodat alle render-functies hierboven al 100% geladen en bekend zijn!
+        // --- DIRECT EN OPTIMISTISCH DE CACHE INLADEN (0 SECONDEN LAADTIJD!) ---
         const localItems = localStorage.getItem('vacation_items_v2');
         const localMeta = localStorage.getItem('vacation_meta_v2');
 
         if (localItems) items = JSON.parse(localItems);
         if (localMeta) tripMeta = JSON.parse(localMeta);
+
+        // Render direct vanaf de start met lokale data zodat de gebruiker direct aan de slag kan!
+        renderItems();
+        renderTripMeta();
+
+        // Start nu de database-verbinding op de achtergrond op
+        setupApp();
+
+        // Initialiseer iconen voor de eerste keer
+        lucide.createIcons();
+    </script>
+</body>
+</html>
