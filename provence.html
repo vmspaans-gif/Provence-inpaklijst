@@ -39,6 +39,7 @@
                         Deze link is rechtstreeks geopend zonder eigen database. 
                         Jullie kunnen de lijst gebruiken, maar wijzigingen worden nu <strong>niet</strong> live met Pien gesynchroniseerd.
                     </p>
+                    <p id="offline-debug-msg" class="text-xs mt-2 text-amber-700/80 font-mono hidden"></p>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button onclick="showShareGuide()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
                             Hoe los ik dit op?
@@ -265,7 +266,7 @@
 
     <!-- MODAL: SHARE GUIDE -->
     <div id="share-guide-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 animate-in fade-in zoom-in-95 duration-250">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
             <div class="text-center">
                 <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
                     <i data-lucide="cloud-lightning" class="w-6 h-6"></i>
@@ -285,7 +286,7 @@
                     </div>
                     <div class="flex gap-2">
                         <span class="font-bold text-emerald-600">3.</span>
-                        <span>Upload het bestand opnieuw naar Netlify. Daarna synchroniseren jullie spullen direct in realtime!</span>
+                        <span>Upload het bestand opnieuw naar Netlify of GitHub. Daarna synchroniseren jullie spullen direct in realtime!</span>
                     </div>
                 </div>
                 <button onclick="closeShareGuide()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm transition">
@@ -308,7 +309,7 @@
         import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
         // =========================================================================
-        // --- JULLIE EIGEN KOPPELING (VOOR NETLIFY) -------------------------------
+        // --- JULLIE EIGEN KOPPELING (VOOR NETLIFY / GITHUB PAGES) ----------------
         // =========================================================================
         const JULLIE_EIGEN_CONFIG = {
             apiKey: "AIzaSyDbLBEcGmva3j_nRfHBitzuW_-k9xQwq4g",
@@ -322,7 +323,7 @@
 
         // --- STATE MANAGEMENT ---
         let items = [];
-        let tripMeta = { title: "Vakantie met Pien ☀️", date: "" };
+        let tripMeta = { title: "Provence met Pien ☀️", date: "2026-07-23" };
         let activeUser = 'me'; // 'me' (jij) of 'pien'
         let isCloudConnected = false;
 
@@ -331,73 +332,62 @@
         let auth = null;
         let appId = 'default-app-id';
 
-        // --- INITIALISATIE EN BEVEILIGINGSCHECK ---
+        // --- INITIALISATIE EN DATABASE-VERBINDING ---
         async function setupApp() {
             try {
                 let firebaseConfig = null;
 
-                // 1. Check of er een handmatige config is ingevoerd door de gebruiker (voor Netlify)
-                if (JULLIE_EIGEN_CONFIG && typeof JULLIE_EIGEN_CONFIG === 'object') {
+                // 1. Check handmatige configuratie
+                if (JULLIE_EIGEN_CONFIG && typeof JULLIE_EIGEN_CONFIG === 'object' && JULLIE_EIGEN_CONFIG.apiKey) {
                     firebaseConfig = JULLIE_EIGEN_CONFIG;
                     appId = JULLIE_EIGEN_CONFIG.projectId || 'user-app-id';
                 } 
-                // 2. Check of we in de sandbox test-omgeving draaien (die injecteert automatisch __firebase_config)
+                // 2. Check Sandbox sandbox-omgeving
                 else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                     firebaseConfig = JSON.parse(__firebase_config);
                     appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
                 }
 
-                // Als we een config hebben, start de cloudverbinding op
                 if (firebaseConfig) {
                     const app = initializeApp(firebaseConfig);
                     auth = getAuth(app);
                     db = getFirestore(app);
 
-                    // Authenticeren
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token && !JULLIE_EIGEN_CONFIG) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-
-                    onAuthStateChanged(auth, (user) => {
-                        if (user) {
-                            isCloudConnected = true;
-                            updateConnectionBadge(true);
-                            setupRealtimeSync();
-                        } else {
-                            fallBackToLocal();
-                        }
+                    // Authenticeren op de achtergrond (we blokkeren niet meer op het succes hiervan om Safari-beveiligingen te omzeilen!)
+                    signInAnonymously(auth).catch(err => {
+                        console.warn("Anoniem inloggen mislukt (mogelijk door strenge browserbeveiliging), we proberen toch direct te verbinden met de database:", err);
                     });
+
+                    // Start direct de database-sync
+                    setupRealtimeSync();
                 } else {
-                    // Geen database-configuratie gevonden: start direct de lokale offline modus
-                    fallBackToLocal();
+                    fallBackToLocal("Geen database-sleutels gevonden in dit bestand.");
                 }
             } catch (error) {
-                console.error("Firebase startfout. Schakelt over naar lokale modus:", error);
-                fallBackToLocal();
+                console.error("Firebase startfout:", error);
+                fallBackToLocal(error.message || error);
             }
         }
 
-        function fallBackToLocal() {
+        function fallBackToLocal(errorMsg = "") {
             isCloudConnected = false;
             updateConnectionBadge(false);
             document.getElementById('offline-banner').classList.remove('hidden');
             
-            // Laad lokale data uit de browser
-            const localItems = localStorage.getItem('vacation_items_v2');
-            const localMeta = localStorage.getItem('vacation_meta_v2');
-
-            if (localItems) items = JSON.parse(localItems);
-            if (localMeta) tripMeta = JSON.parse(localMeta);
-
+            if (errorMsg) {
+                const debugEl = document.getElementById('offline-debug-msg');
+                if (debugEl) {
+                    debugEl.innerText = `Foutdetails: ${errorMsg}`;
+                    debugEl.classList.remove('hidden');
+                }
+            }
             renderItems();
             renderTripMeta();
         }
 
-        // --- REALTIME SYNC ---
+        // --- REALTIME SYNC (MET VOLAUTOMATISCHE BACK-UP EN DUBBELE OPSLAG) ---
         function setupRealtimeSync() {
-            if (!isCloudConnected || !db) return;
+            if (!db) return;
 
             // 1. Synchroniseer Items
             const itemsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'items');
@@ -406,11 +396,21 @@
                 snapshot.forEach((doc) => {
                     fetchedItems.push({ id: doc.id, ...doc.data() });
                 });
+                
                 items = fetchedItems;
+                isCloudConnected = true;
+                updateConnectionBadge(true);
+                document.getElementById('offline-banner').classList.add('hidden');
+                
+                // Schrijf direct weg naar lokale back-up cache
+                localStorage.setItem('vacation_items_v2', JSON.stringify(items));
                 renderItems();
             }, (error) => {
                 console.error("Fout bij ophalen items uit cloud:", error);
-                fallBackToLocal();
+                // Val alleen terug naar puur offline als de verbinding nog nooit tot stand is gekomen
+                if (!isCloudConnected) {
+                    fallBackToLocal(error.message || error);
+                }
             });
 
             // 2. Synchroniseer Reisgegevens (Metadata)
@@ -418,6 +418,7 @@
             onSnapshot(metaDocRef, (docSnap) => {
                 if (docSnap.exists()) {
                     tripMeta = docSnap.data();
+                    localStorage.setItem('vacation_meta_v2', JSON.stringify(tripMeta));
                     renderTripMeta();
                 } else {
                     saveTripMetaToCloud(tripMeta);
@@ -427,57 +428,57 @@
             });
         }
 
-        // --- DATABASE BEWERKINGEN ---
+        // --- COMPACTE EN VEILIGE SCHRIJFACTIES ---
         async function saveItem(item) {
+            // OPTIMISTIC UPDATE: Direct lokaal tonen en opslaan zodat de gebruiker 0ms vertraging voelt
+            const idx = items.findIndex(i => i.id === item.id);
+            if (idx > -1) items[idx] = item;
+            else items.push(item);
+            
+            localStorage.setItem('vacation_items_v2', JSON.stringify(items));
+            renderItems();
+
+            // Daarna direct wegschrijven naar de cloud
             if (isCloudConnected && db) {
                 try {
                     const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', item.id);
                     await setDoc(docRef, item);
                 } catch (e) {
-                    console.error("Fout bij opslaan item:", e);
+                    console.error("Fout bij opslaan item in de cloud, lokaal bewaard:", e);
+                    showToast("Oeps, cloud-opslag mislukt. Wel lokaal bewaard! ⚠️");
                 }
-            } else {
-                // Lokale fallback
-                const idx = items.findIndex(i => i.id === item.id);
-                if (idx > -1) items[idx] = item;
-                else items.push(item);
-                saveLocalState();
             }
         }
 
         async function deleteItemFromDb(id) {
+            // Direct lokaal verwijderen
+            items = items.filter(i => i.id !== id);
+            localStorage.setItem('vacation_items_v2', JSON.stringify(items));
+            renderItems();
+
             if (isCloudConnected && db) {
                 try {
                     const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', id);
                     await deleteDoc(docRef);
                 } catch (e) {
-                    console.error("Fout bij verwijderen item:", e);
+                    console.error("Fout bij verwijderen item uit de cloud:", e);
                 }
-            } else {
-                items = items.filter(i => i.id !== id);
-                saveLocalState();
             }
         }
 
         async function saveTripMetaToCloud(newMeta) {
+            tripMeta = newMeta;
+            localStorage.setItem('vacation_meta_v2', JSON.stringify(tripMeta));
+            renderTripMeta();
+
             if (isCloudConnected && db) {
                 try {
                     const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'metadata', 'trip_meta');
                     await setDoc(metaDocRef, newMeta);
                 } catch (e) {
-                    console.error("Fout bij opslaan metadata:", e);
+                    console.error("Fout bij opslaan metadata in de cloud:", e);
                 }
-            } else {
-                tripMeta = newMeta;
-                saveLocalState();
             }
-        }
-
-        function saveLocalState() {
-            localStorage.setItem('vacation_items_v2', JSON.stringify(items));
-            localStorage.setItem('vacation_meta_v2', JSON.stringify(tripMeta));
-            renderItems();
-            renderTripMeta();
         }
 
         // --- UI & INTERACTIE CODE ---
@@ -695,7 +696,6 @@
             document.getElementById('trip-modal').classList.add('hidden');
         }
 
-        // Opslaan van de trip metadata in de cloud
         window.saveTripDetails = function() {
             const newTitle = document.getElementById('modal-trip-title').value.trim() || "Vakantie met Pien ☀️";
             const newDate = document.getElementById('modal-trip-date').value;
@@ -808,11 +808,10 @@
             }
         }
 
-        // Start de app op
-        setupApp();
+        // --- DIRECT CACHE INLADEN (VOORKOMT LEGE LIJST EN FAILS) ---
+        // We doen dit nu helemaal onderaan zodat alle render-functies hierboven al 100% geladen en bekend zijn!
+        const localItems = localStorage.getItem('vacation_items_v2');
+        const localMeta = localStorage.getItem('vacation_meta_v2');
 
-        // Initialiseer iconen voor de eerste keer
-        lucide.createIcons();
-    </script>
-</body>
-</html>
+        if (localItems) items = JSON.parse(localItems);
+        if (localMeta) tripMeta = JSON.parse(localMeta);
